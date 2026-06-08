@@ -1,0 +1,21 @@
+{
+  "name": "xhs-repurpose",
+  "version": "1.0.0",
+  "description": "知乎/B站内容一键转小红书 Chrome 插件",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build && cp manifest.json dist/ && cp public/icons/*.png dist/icons/",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "ant-design-vue": "^4.2.6",
+    "pinia": "^2.1.7",
+    "vue": "^3.4.21",
+    "vue-router": "^4.3.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.4",
+    "vite": "^5.2.0"
+  }
+}
