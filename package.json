@@ -1,6 +1,6 @@
 {
   "name": "xhs-repurpose",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "知乎/B站内容一键转小红书 Chrome 插件",
   "type": "module",
   "scripts": {
