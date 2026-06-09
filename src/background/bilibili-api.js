@@ -5,7 +5,7 @@
 // ============ 在 B站页面上下文执行的自包含 worker ============
 // 注意：此函数会被序列化注入页面，不能引用任何外部变量，所有依赖内联。
 // action: 'user' | 'videos' | 'subtitle' | 'view'
-async function biliPageWorker(action, arg1, arg2) {
+async function biliPageWorker(action, arg1, arg2, arg3) {
   // ---- 纯JS md5 (blueimp, 已验证与 crypto 一致) ----
   function md5(str) {
     function rl(n, c) { return (n << c) | (n >>> (32 - c)) }
@@ -73,7 +73,9 @@ async function biliPageWorker(action, arg1, arg2) {
     }
     if (action === 'videos') {
       const mixinKey = await getWbiKeys()
-      const q = encWbi({ mid: arg1, ps: 30, pn: arg2, order: 'pubdate', platform: 'web', web_location: '1550101', dm_img_list: '[]', dm_img_str: 'V2ViR0wgMS4wIChPcGVuR0wgRVMgMi4wIENocm9taXVtKQ', dm_cover_img_str: 'QU5HTEUgKEludGVsKQ' }, mixinKey)
+      const params = { mid: arg1, ps: 30, pn: arg2, order: 'pubdate', platform: 'web', web_location: '1550101', dm_img_list: '[]', dm_img_str: 'V2ViR0wgMS4wIChPcGVuR0wgRVMgMi4wIENocm9taXVtKQ', dm_cover_img_str: 'QU5HTEUgKEludGVsKQ' }
+      if (arg3) params.keyword = arg3 // 按关键词搜索该UP主视频
+      const q = encWbi(params, mixinKey)
       const r = await fetch('https://api.bilibili.com/x/space/wbi/arc/search?' + q, { credentials: 'include' })
       return await r.json()
     }
@@ -85,12 +87,20 @@ async function biliPageWorker(action, arg1, arg2) {
       // 仅在页面上下文完成需要过风控的 view + player/v2，拿到字幕文件 URL；
       // 字幕文件本身(跨域CDN)交给 background 下载，避免页面 CSP/CORS 拦截。
       const bvid = arg1
-      const vr = await fetch('https://api.bilibili.com/x/web-interface/view?bvid=' + bvid, { credentials: 'include' })
+      const vr = await fetch('https://api.bilibili.com/x/web-interface/view?bvid=' + bvid, { credentials: 'include', cache: 'no-store' })
       const vd = await vr.json()
       if (vd.code !== 0) return { _err: '获取视频信息失败(' + vd.code + '): ' + vd.message }
+      // 安全校验：view 接口回显的 bvid 必须与请求一致，否则说明接口串台，报错可重试
+      if (vd.data.bvid && vd.data.bvid !== bvid) {
+        return { _err: '接口返回了不匹配的视频(' + vd.data.bvid + ' ≠ ' + bvid + ')，请重试' }
+      }
       const cid = vd.data.cid, aid = vd.data.aid
-      const pr = await fetch('https://api.bilibili.com/x/player/v2?bvid=' + bvid + '&cid=' + cid + '&aid=' + aid, { credentials: 'include' })
+      const pr = await fetch('https://api.bilibili.com/x/player/v2?bvid=' + bvid + '&cid=' + cid + '&aid=' + aid, { credentials: 'include', cache: 'no-store' })
       const pd = await pr.json()
+      // player/v2 回显校验：返回的 bvid/aid 必须匹配
+      if (pd.data && pd.data.bvid && pd.data.bvid !== bvid) {
+        return { _err: 'player接口返回了不匹配的视频(' + pd.data.bvid + ' ≠ ' + bvid + ')，请重试' }
+      }
       const subs = (pd.data && pd.data.subtitle && pd.data.subtitle.subtitles) || []
       if (!subs.length) return { _subtitle: { hasSubtitle: false, url: '' } }
       let pick = subs.find(s => s.lan && s.lan.indexOf('zh') === 0) || subs[0]
@@ -122,18 +132,16 @@ function waitTabComplete(tabId, timeout = 15000) {
   })
 }
 
-async function execInBiliPage(action, arg1, arg2) {
-  // 1. 优先复用已打开的 bilibili 标签页
+async function execInBiliPage(action, arg1, arg2, arg3) {
+  // 复用已打开的 bilibili 标签页注入执行
   let tabs = await chrome.tabs.query({ url: '*://*.bilibili.com/*' })
   let tabId
   let createdTab = false
 
   if (tabs.length > 0) {
-    // 优先选已加载完成的
     const ready = tabs.find(t => t.status === 'complete') || tabs[0]
     tabId = ready.id
   } else {
-    // 2. 没有则后台静默打开一个，等待加载 + 页面JS生成动态cookie
     const tab = await chrome.tabs.create({ url: 'https://www.bilibili.com', active: false })
     tabId = tab.id
     createdTab = true
@@ -146,7 +154,7 @@ async function execInBiliPage(action, arg1, arg2) {
       target: { tabId },
       world: 'MAIN', // 主世界执行，cookie/指纹/Origin 全部真实
       func: biliPageWorker,
-      args: [action, arg1, arg2 ?? null],
+      args: [action, arg1, arg2 ?? null, arg3 ?? null],
     })
     const result = results?.[0]?.result
     if (result?._err) throw new Error(result._err)
@@ -177,8 +185,8 @@ export async function fetchBilibiliUser(uid) {
   }
 }
 
-export async function fetchBilibiliVideos(uid, page = 1, pageSize = 30) {
-  const data = await execInBiliPage('videos', String(uid), page)
+export async function fetchBilibiliVideos(uid, page = 1, pageSize = 30, keyword = '') {
+  const data = await execInBiliPage('videos', String(uid), page, keyword || null)
   if (!data || data.code !== 0) {
     throw new Error(`获取视频列表失败${data ? '(' + data.code + ')' : ''}: ${data?.message || '无响应'}`)
   }
@@ -216,7 +224,7 @@ export async function fetchBilibiliSubtitles(bvid) {
   // 2. background 扩展特权下载字幕文件（hdslb CDN，跨域无碍）
   let body = []
   try {
-    const res = await fetch(sub.url)
+    const res = await fetch(sub.url, { cache: 'no-store' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const json = await res.json()
     body = json.body ?? []

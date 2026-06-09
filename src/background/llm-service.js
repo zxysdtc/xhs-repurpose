@@ -104,6 +104,28 @@ export async function testConnection() {
   return result
 }
 
+// 拉取 OpenAI 兼容接口的模型列表。baseUrl/apiKey 可显式传入（用于测试未保存的配置）
+export async function fetchModels(baseUrl, apiKey) {
+  const settings = await storage.get('settings')
+  const url = (baseUrl || settings.baseUrl || '').replace(/\/$/, '')
+  const key = apiKey || settings.apiKey || ''
+  if (!url) throw new Error('请先填写 API Base URL')
+
+  const res = await fetch(`${url}/models`, {
+    headers: { 'Authorization': `Bearer ${key}` },
+  })
+  if (!res.ok) {
+    const t = await res.text()
+    throw new Error(`获取模型列表失败 ${res.status}: ${t.slice(0, 200)}`)
+  }
+  const data = await res.json()
+  // 标准 OpenAI 格式 { data: [{id}] }；个别兼容接口直接返回数组
+  const list = Array.isArray(data) ? data : (data.data || data.models || [])
+  const ids = list.map(m => (typeof m === 'string' ? m : (m.id || m.name))).filter(Boolean)
+  // 去重 + 排序
+  return [...new Set(ids)].sort()
+}
+
 export function buildPrompt(template, vars) {
   let prompt = template
   for (const [key, value] of Object.entries(vars)) {

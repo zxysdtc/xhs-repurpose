@@ -2,7 +2,7 @@ import { storage } from '../shared/storage.js'
 import { MSG } from '../shared/messages.js'
 import { fetchBilibiliUser, fetchBilibiliVideos, fetchBilibiliSubtitles, fetchBilibiliVideoAuthor } from './bilibili-api.js'
 import { fetchZhihuUser, fetchZhihuAnswers } from './zhihu-api.js'
-import { generateXhsContent, optimizePrompt, testConnection } from './llm-service.js'
+import { generateXhsContent, optimizePrompt, testConnection, fetchModels } from './llm-service.js'
 
 // 初始化存储默认值
 chrome.runtime.onInstalled.addListener(async () => {
@@ -31,7 +31,7 @@ async function handleMessage(message, sender) {
       return await fetchBilibiliUser(payload.uid)
 
     case MSG.FETCH_BILIBILI_VIDEOS:
-      return await fetchBilibiliVideos(payload.uid, payload.page, payload.pageSize)
+      return await fetchBilibiliVideos(payload.uid, payload.page, payload.pageSize, payload.keyword)
 
     case MSG.FETCH_BILIBILI_SUBTITLES:
       return await fetchBilibiliSubtitles(payload.bvid)
@@ -53,6 +53,9 @@ async function handleMessage(message, sender) {
 
     case MSG.TEST_LLM_CONNECTION:
       return await testConnection()
+
+    case MSG.FETCH_LLM_MODELS:
+      return await fetchModels(payload?.baseUrl, payload?.apiKey)
 
     case MSG.PUBLISH_TO_XIAOHONGSHU:
       return await publishToXiaohongshu(payload)

@@ -3,6 +3,7 @@
 const DEFAULT_DATA = {
   accounts: [],
   contents: [],
+  defaultPromptId: 'default',
   prompts: [
     {
       id: 'default',
@@ -45,10 +46,16 @@ const DEFAULT_DATA = {
     }
   ],
   settings: {
+    // 顶层字段镜像「当前激活配置」，供 llm-service 直接读取（保持兼容）
     baseUrl: 'https://api.openai.com/v1',
     apiKey: '',
     model: 'gpt-4o-mini',
     autoPublish: false,
+    // 多套 API 配置
+    profiles: [
+      { id: 'default', name: '默认配置', baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' },
+    ],
+    activeProfileId: 'default',
   },
   generated: [],
 }
@@ -102,6 +109,22 @@ export const storage = {
       const missing = DEFAULT_DATA.prompts.filter(p => !existingIds.has(p.id))
       if (missing.length > 0) {
         toSet.prompts = [...existing, ...missing]
+      }
+    }
+    // 迁移：旧版单配置 settings（无 profiles）→ 生成一个默认 profile
+    if (data.settings && !Array.isArray(data.settings.profiles)) {
+      const s = data.settings
+      const prof = {
+        id: 'default',
+        name: '默认配置',
+        baseUrl: s.baseUrl || 'https://api.openai.com/v1',
+        apiKey: s.apiKey || '',
+        model: s.model || 'gpt-4o-mini',
+      }
+      toSet.settings = {
+        ...s,
+        profiles: [prof],
+        activeProfileId: 'default',
       }
     }
     if (Object.keys(toSet).length > 0) {

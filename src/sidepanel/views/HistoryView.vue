@@ -13,8 +13,13 @@
       style="margin-bottom: 8px; border: 1px solid #f0f0f0; border-radius: 8px; padding: 10px; cursor: pointer;"
       @click="openDetail(item)"
     >
-      <div style="font-size: 13px; font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical;">
-        {{ resultTitle(item) || '(无标题)' }}
+      <div style="display: flex; align-items: flex-start; gap: 8px;">
+        <div style="flex: 1; min-width: 0; font-size: 13px; font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical;">
+          {{ resultTitle(item) || '(无标题)' }}
+        </div>
+        <a-popconfirm title="确定删除这条记录？" ok-text="删除" cancel-text="取消" @confirm="removeItem(item)">
+          <a-button size="small" type="text" danger style="flex-shrink: 0; padding: 0 4px; height: 20px;" @click.stop>🗑</a-button>
+        </a-popconfirm>
       </div>
       <div style="font-size: 11px; color: #999; margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap;">
         <a-tag v-if="item.sourceInfo?.platform === 'bilibili'" color="blue" style="margin: 0;">B站</a-tag>
@@ -131,6 +136,7 @@ function regenerate(item) {
     path: '/generate',
     query: {
       history: JSON.stringify({
+        id: item.id || '',
         sourceContent: item.sourceContent,
         sourceInfo: item.sourceInfo || {},
         promptId: item.promptId,

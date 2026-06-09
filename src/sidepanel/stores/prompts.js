@@ -7,9 +7,20 @@ export const usePromptsStore = defineStore('prompts', () => {
   const prompts = ref([])
   const loading = ref(false)
   const optimizing = ref(false)
+  const defaultPromptId = ref('')
 
   async function load() {
     prompts.value = await storage.get('prompts')
+    defaultPromptId.value = await storage.get('defaultPromptId')
+    // 默认提示词若已被删除，回退到第一个
+    if (!prompts.value.some(p => p.id === defaultPromptId.value)) {
+      defaultPromptId.value = prompts.value[0]?.id || ''
+    }
+  }
+
+  async function setDefault(id) {
+    defaultPromptId.value = id
+    await storage.set('defaultPromptId', id)
   }
 
   async function save(prompt) {
@@ -40,7 +51,7 @@ export const usePromptsStore = defineStore('prompts', () => {
     }
   }
 
-  return { prompts, loading, optimizing, load, save, remove, optimize }
+  return { prompts, loading, optimizing, defaultPromptId, load, save, remove, optimize, setDefault }
 })
 
 async function sendMsg(type, payload) {

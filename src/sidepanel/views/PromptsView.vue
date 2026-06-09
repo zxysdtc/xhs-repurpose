@@ -5,17 +5,40 @@
       <a-button type="primary" size="small" @click="openAdd">+ 新建</a-button>
     </div>
 
-    <div v-for="prompt in promptsStore.prompts" :key="prompt.id" style="margin-bottom: 8px; border: 1px solid #f0f0f0; border-radius: 8px; padding: 10px;">
+    <div
+      v-for="prompt in promptsStore.prompts"
+      :key="prompt.id"
+      :style="{
+        marginBottom: '8px',
+        border: prompt.id === promptsStore.defaultPromptId ? '1px solid #ff2442' : '1px solid #f0f0f0',
+        background: prompt.id === promptsStore.defaultPromptId ? '#fff7f8' : '#fff',
+        borderRadius: '8px',
+        padding: '10px',
+      }"
+    >
       <div style="display: flex; justify-content: space-between; align-items: flex-start;">
         <div style="flex: 1; min-width: 0;">
-          <div style="font-size: 13px; font-weight: 500;">{{ prompt.name }}</div>
+          <div style="font-size: 13px; font-weight: 500;">
+            {{ prompt.name }}
+            <a-tag v-if="prompt.id === promptsStore.defaultPromptId" color="red" style="margin-left: 4px; transform: scale(0.85); transform-origin: left;">默认</a-tag>
+          </div>
           <div style="font-size: 11px; color: #999; margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">
             {{ prompt.content }}
           </div>
         </div>
-        <div style="display: flex; gap: 4px; margin-left: 8px; flex-shrink: 0;">
-          <a-button size="small" @click="openEdit(prompt)">编辑</a-button>
-          <a-button size="small" danger @click="deletePrompt(prompt.id)" :disabled="prompt.id === 'default'">删除</a-button>
+        <div style="display: flex; flex-direction: column; gap: 4px; margin-left: 8px; flex-shrink: 0;">
+          <div style="display: flex; gap: 4px;">
+            <a-button size="small" @click="openEdit(prompt)">编辑</a-button>
+            <a-button size="small" danger @click="deletePrompt(prompt.id)" :disabled="prompt.id === 'default'">删除</a-button>
+          </div>
+          <a-button
+            size="small"
+            :type="prompt.id === promptsStore.defaultPromptId ? 'default' : 'dashed'"
+            :disabled="prompt.id === promptsStore.defaultPromptId"
+            @click="setDefault(prompt.id)"
+          >
+            {{ prompt.id === promptsStore.defaultPromptId ? '✓ 当前默认' : '设为默认' }}
+          </a-button>
         </div>
       </div>
     </div>
@@ -89,7 +112,16 @@ async function savePrompt() {
 
 async function deletePrompt(id) {
   await promptsStore.remove(id)
+  // 删的是默认提示词则回退到第一个
+  if (promptsStore.defaultPromptId === id) {
+    await promptsStore.setDefault(promptsStore.prompts[0]?.id || '')
+  }
   message.success('已删除')
+}
+
+async function setDefault(id) {
+  await promptsStore.setDefault(id)
+  message.success('已设为默认提示词')
 }
 
 async function optimizeCurrentPrompt() {
